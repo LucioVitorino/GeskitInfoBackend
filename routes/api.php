@@ -6,6 +6,9 @@ use App\Support\ApiResponse;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\DepartmentController;
 use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Controllers\Api\V1\Equipment\EquipmentCategoryController;
+use App\Http\Controllers\Api\V1\Equipment\EquipmentController;
+use App\Http\Controllers\Api\V1\Equipment\EquipmentPhotoController;
 
 
 Route::get('/test', function () {
@@ -31,4 +34,57 @@ Route::patch('/users/{user_id}', [UserController::class, 'update']);
 Route::patch('/users/{user_id}/role', [UserController::class, 'updateRole']);
 
 Route::patch('/users/{user_id}/status', [UserController::class, 'updateStatus']);
+
+// Categorias de equipamentos.
+Route::get('/equipment-categories', [
+    EquipmentCategoryController::class,
+    'index'
+]);
+
+Route::post('/equipment-categories', [
+    EquipmentCategoryController::class,
+    'store'
+]);
+
+Route::patch('/equipment-categories/{category_id}', [
+    EquipmentCategoryController::class,
+    'update'
+]);
+
+// Equipamentos.
+Route::get('/equipments', [
+    EquipmentController::class,
+    'index'
+]);
+
+Route::get('/equipments/{equipment_id}', [
+    EquipmentController::class,
+    'show'
+]);
+
+Route::post('/equipments', [
+    EquipmentController::class,
+    'store'
+]);
+
+Route::patch('/equipments/{equipment_id}', [
+    EquipmentController::class,
+    'update'
+]);
+
+// Fotografias dos equipamentos.
+Route::get('/equipments/{equipment_id}/photos', [
+    EquipmentPhotoController::class,
+    'index'
+]);
+
+Route::post('/equipments/{equipment_id}/photos', [
+    EquipmentPhotoController::class,
+    'store'
+]);
+
+Route::delete('/equipments/{equipment_id}/photos/{photo_id}', [
+    EquipmentPhotoController::class,
+    'destroy'
+]);
 

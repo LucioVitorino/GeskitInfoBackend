@@ -9,7 +9,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use App\Http\Requests\UpdateUserRequest;
 use App\Http\Requests\UpdateUserRoleRequest;
-use App\Models\UserRole;
 use App\Http\Requests\UpdateUserStatusRequest;
 use App\Services\Users\UserManagementService;
 use Illuminate\Auth\AuthenticationException;
@@ -33,6 +32,7 @@ class UserController extends Controller
             'department_id' => ['sometimes', 'integer', 'exists:departments,id'],
             'role' => ['sometimes', 'in:SOLICITANTE,TECNICO'],
             'status' => ['sometimes', 'in:ACTIVO,INACTIVO'],
+            'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ]);
 
@@ -82,14 +82,25 @@ class UserController extends Controller
             $query->where('status', $filters['status']);
         }
 
-        // Ordenar e paginar os resultados.
+        // Ordenar e paginar usando apenas valores validados.
+        $page = $filters['page'] ?? 1;
+        $perPage = $filters['per_page'] ?? 15;
+
         $users = $query
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->paginate($filters['per_page'] ?? 15);
+            ->paginate($perPage, ['*'], 'page', $page);
+
+        $pagination = [
+            'items' => $users->items(),
+            'current_page' => $users->currentPage(),
+            'per_page' => $users->perPage(),
+            'total_items' => $users->total(),
+            'total_pages' => $users->lastPage(),
+        ];
 
         return ApiResponse::success(
-            $users,
+            $pagination,
             'Utilizadores obtidos com sucesso.'
         );
     }
@@ -117,7 +128,7 @@ class UserController extends Controller
         ->findOrFail($user_id);
 
     return ApiResponse::success(
-        $user,
+        $this->userResponseData($user),
         'Utilizador obtido com sucesso.'
     );
 }
@@ -153,7 +164,7 @@ public function update(
         );
 
         return ApiResponse::success(
-            $user,
+            $this->userResponseData($user),
             'Departamento actualizado com sucesso.'
         );
     }
@@ -166,7 +177,7 @@ public function update(
     );
 
     return ApiResponse::success(
-        $user,
+        $this->userResponseData($user),
         'Utilizador actualizado com sucesso.'
     );
 }
@@ -191,7 +202,7 @@ public function updateRole(
     );
 
     return ApiResponse::success(
-        $user,
+        $this->userResponseData($user),
         'Perfil funcional actualizado com sucesso.'
     );
 }
@@ -215,9 +226,35 @@ public function updateStatus(
     );
 
     return ApiResponse::success(
-        $user,
+        $this->userResponseData($user),
         'Estado da conta actualizado com sucesso.'
     );
+}
+
+private function userResponseData(User $user): array
+{
+    $user->loadMissing([
+        'department:id,name',
+        'role:id,name',
+    ]);
+
+    return [
+        'id' => $user->id,
+        'full_name' => $user->full_name,
+        'email' => $user->email,
+        'department_id' => $user->department_id,
+        'role_id' => $user->role_id,
+        'status' => $user->status,
+        'created_at' => $user->created_at,
+        'department' => $user->department ? [
+            'id' => $user->department->id,
+            'name' => $user->department->name,
+        ] : null,
+        'role' => $user->role ? [
+            'id' => $user->role->id,
+            'name' => $user->role->name,
+        ] : null,
+    ];
 }
 
 }

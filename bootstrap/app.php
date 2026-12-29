@@ -5,10 +5,11 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Validation\ValidationException;
 use App\Support\ApiResponse;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpFoundation\Response;
 use App\Exceptions\EmailAlreadyRegisteredException;
@@ -65,7 +66,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Acesso não autorizado: HTTP 403
         $exceptions->render(function (
-            AuthorizationException $exception,
+            AccessDeniedHttpException $exception,
             Request $request
         ) {
             if (!$request->is('api/*')) {
@@ -81,25 +82,9 @@ return Application::configure(basePath: dirname(__DIR__))
             );
         });
 
-        // Registo não encontrado: HTTP 404
-        $exceptions->render(function (
-            ModelNotFoundException $exception,
-            Request $request
-        ) {
-            if (!$request->is('api/*')) {
-                return null;
-            }
-
-            return ApiResponse::error(
-                $request,
-                'RESOURCE_NOT_FOUND',
-                'O recurso solicitado não foi encontrado.',
-                null,
-                404
-            );
-        });
-
-        // Rota da API não encontrada: HTTP 404
+        // Recursos e rotas da API não encontrados: HTTP 404.
+        // O Laravel converte ModelNotFoundException em NotFoundHttpException
+        // antes de executar os renderers registados.
         $exceptions->render(function (
             NotFoundHttpException $exception,
             Request $request
@@ -108,10 +93,15 @@ return Application::configure(basePath: dirname(__DIR__))
                 return null;
             }
 
+            $isMissingResource = $exception->getPrevious()
+                instanceof ModelNotFoundException;
+
             return ApiResponse::error(
                 $request,
-                'ROUTE_NOT_FOUND',
-                'O endpoint solicitado não foi encontrado.',
+                $isMissingResource ? 'RESOURCE_NOT_FOUND' : 'ROUTE_NOT_FOUND',
+                $isMissingResource
+                    ? 'O recurso solicitado não foi encontrado.'
+                    : 'O endpoint solicitado não foi encontrado.',
                 null,
                 404
             );
@@ -148,6 +138,24 @@ return Application::configure(basePath: dirname(__DIR__))
                 $request,
                 'IDEMPOTENCY_KEY_REUSED',
                 $exception->getMessage(),
+                null,
+                409
+            );
+        });
+
+        // Conflito de negócio: HTTP 409.
+        $exceptions->render(function (
+            ConflictHttpException $exception,
+            Request $request
+        ) {
+            if (!$request->is('api/*')) {
+                return null;
+            }
+
+            return ApiResponse::error(
+                $request,
+                'BUSINESS_CONFLICT',
+                'A operação não pode ser concluída devido ao estado actual do recurso.',
                 null,
                 409
             );

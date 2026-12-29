@@ -36,10 +36,13 @@ class ApiResponse
         }
 
         return response()->json([
-            'request_id' => $requestId,
-            'code' => $code,
+            'success' => false,
             'message' => $message,
-            'errors' => $errors,
+            'data' => null,
+            'errors' => [
+                'code' => $code,
+                'details' => $errors,
+            ],
         ], $status);
     }
 }
