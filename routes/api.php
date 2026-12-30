@@ -5,6 +5,9 @@ use Illuminate\Support\Facades\Route;
 use App\Support\ApiResponse;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
+use App\Http\Controllers\Api\V1\Auth\RefreshController;
+use App\Http\Controllers\Api\V1\Auth\MeController;
+use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\DepartmentController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\Equipment\EquipmentCategoryController;
@@ -26,68 +29,75 @@ Route::post('/auth/register', RegisterController::class);
 
 Route::post('/auth/login', LoginController::class);
 
+Route::post('/auth/refresh', RefreshController::class);
+
 Route::get('/departments', [DepartmentController::class, 'index']);
 
-Route::get('/users', [UserController::class, 'index']);
+Route::middleware(['auth:sanctum', 'session.valid'])->group(function () {
+    Route::get('/auth/me', MeController::class);
+    Route::post('/auth/logout', LogoutController::class);
 
-Route::get('/users/{user_id}', [UserController::class, 'show']);
+    Route::get('/users', [UserController::class, 'index']);
 
-Route::patch('/users/{user_id}', [UserController::class, 'update']);
+    Route::get('/users/{user_id}', [UserController::class, 'show']);
 
-Route::patch('/users/{user_id}/role', [UserController::class, 'updateRole']);
+    Route::patch('/users/{user_id}', [UserController::class, 'update']);
 
-Route::patch('/users/{user_id}/status', [UserController::class, 'updateStatus']);
+    Route::patch('/users/{user_id}/role', [UserController::class, 'updateRole']);
 
-// Categorias de equipamentos.
-Route::get('/equipment-categories', [
-    EquipmentCategoryController::class,
-    'index'
-]);
+    Route::patch('/users/{user_id}/status', [UserController::class, 'updateStatus']);
 
-Route::post('/equipment-categories', [
-    EquipmentCategoryController::class,
-    'store'
-]);
+    // Categorias de equipamentos.
+    Route::get('/equipment-categories', [
+        EquipmentCategoryController::class,
+        'index'
+    ]);
 
-Route::patch('/equipment-categories/{category_id}', [
-    EquipmentCategoryController::class,
-    'update'
-]);
+    Route::post('/equipment-categories', [
+        EquipmentCategoryController::class,
+        'store'
+    ]);
 
-// Equipamentos.
-Route::get('/equipments', [
-    EquipmentController::class,
-    'index'
-]);
+    Route::patch('/equipment-categories/{category_id}', [
+        EquipmentCategoryController::class,
+        'update'
+    ]);
 
-Route::get('/equipments/{equipment_id}', [
-    EquipmentController::class,
-    'show'
-]);
+    // Equipamentos.
+    Route::get('/equipments', [
+        EquipmentController::class,
+        'index'
+    ]);
 
-Route::post('/equipments', [
-    EquipmentController::class,
-    'store'
-]);
+    Route::get('/equipments/{equipment_id}', [
+        EquipmentController::class,
+        'show'
+    ]);
 
-Route::patch('/equipments/{equipment_id}', [
-    EquipmentController::class,
-    'update'
-]);
+    Route::post('/equipments', [
+        EquipmentController::class,
+        'store'
+    ]);
 
-// Fotografias dos equipamentos.
-Route::get('/equipments/{equipment_id}/photos', [
-    EquipmentPhotoController::class,
-    'index'
-]);
+    Route::patch('/equipments/{equipment_id}', [
+        EquipmentController::class,
+        'update'
+    ]);
 
-Route::post('/equipments/{equipment_id}/photos', [
-    EquipmentPhotoController::class,
-    'store'
-]);
+    // Fotografias dos equipamentos.
+    Route::get('/equipments/{equipment_id}/photos', [
+        EquipmentPhotoController::class,
+        'index'
+    ]);
 
-Route::delete('/equipments/{equipment_id}/photos/{photo_id}', [
-    EquipmentPhotoController::class,
-    'destroy'
-]);
+    Route::post('/equipments/{equipment_id}/photos', [
+        EquipmentPhotoController::class,
+        'store'
+    ]);
+
+    Route::delete('/equipments/{equipment_id}/photos/{photo_id}', [
+        EquipmentPhotoController::class,
+        'destroy'
+    ]);
+});
 
