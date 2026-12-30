@@ -2,14 +2,16 @@
 
 namespace App\Models;
 
-use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
+use Laravel\Sanctum\Sanctum;
 
 #[Fillable([
     'full_name',
@@ -21,7 +23,9 @@ use Illuminate\Notifications\Notifiable;
 ])]
 class User extends Authenticatable
 {
-    use HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable;
+
+    private ?int $accessTokenSessionId = null;
 
     protected function casts(): array
     {
@@ -36,6 +40,28 @@ class User extends Authenticatable
     public function getAuthPasswordName(): string
     {
         return 'password_hash';
+    }
+
+    public function setAccessTokenSessionId(?int $sessionId): void
+    {
+        $this->accessTokenSessionId = $sessionId;
+    }
+
+    public function tokens(): MorphMany
+    {
+        $tokens = $this->morphMany(
+            Sanctum::$personalAccessTokenModel,
+            'tokenable'
+        );
+
+        if ($this->accessTokenSessionId !== null) {
+            $tokens->getQuery()->withAttributes(
+                ['user_session_id' => $this->accessTokenSessionId],
+                asConditions: false
+            );
+        }
+
+        return $tokens;
     }
 
     public function department(): BelongsTo
@@ -76,5 +102,10 @@ class User extends Authenticatable
             UserPermission::class,
             'revoked_by_user_id'
         );
+    }
+
+    public function userSessions(): HasMany
+    {
+        return $this->hasMany(UserSession::class);
     }
 }

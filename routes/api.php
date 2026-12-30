@@ -4,6 +4,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Support\ApiResponse;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\DepartmentController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\Equipment\EquipmentCategoryController;
@@ -22,6 +23,8 @@ Route::get('/test', function () {
 });
 
 Route::post('/auth/register', RegisterController::class);
+
+Route::post('/auth/login', LoginController::class);
 
 Route::get('/departments', [DepartmentController::class, 'index']);
 
