@@ -17,7 +17,8 @@ class IdempotencyService
         string $actorScope,
         string $endpoint,
         array $payload,
-        Closure $operation
+        Closure $operation,
+        ?Closure $preflight = null
     ): JsonResponse {
         $payloadHash = $this->generatePayloadHash($payload);
 
@@ -26,8 +27,13 @@ class IdempotencyService
             $actorScope,
             $endpoint,
             $payloadHash,
-            $operation
+            $operation,
+            $preflight
         ) {
+            if ($preflight !== null) {
+                $preflight();
+            }
+
             try {
                 // Reservar a chave para esta operação.
                 $record = IdempotencyRecord::create([
@@ -37,7 +43,7 @@ class IdempotencyService
                     'payload_hash' => $payloadHash,
                 ]);
             } catch (QueryException $exception) {
-                if (!$this->isIdempotencyKeyUniqueViolation($exception)) {
+                if (! $this->isIdempotencyKeyUniqueViolation($exception)) {
                     throw $exception;
                 }
 
@@ -53,10 +59,16 @@ class IdempotencyService
             // Executar a operação principal.
             $response = $operation();
 
-            if (!$response instanceof JsonResponse) {
+            if (! $response instanceof JsonResponse) {
                 throw new RuntimeException(
                     'A operação deve devolver uma resposta JSON.'
                 );
+            }
+
+            if (! $response->isSuccessful()) {
+                $record->delete();
+
+                return $response;
             }
 
             // Guardar o resultado original.
@@ -86,11 +98,11 @@ class IdempotencyService
                 );
         }
 
-        if ($driver !== 'sqlite' || !in_array($nativeCode, [19, 2067], true)) {
+        if ($driver !== 'sqlite' || ! in_array($nativeCode, [19, 2067], true)) {
             return false;
         }
 
-        if (!preg_match(
+        if (! preg_match(
             '/unique constraint failed:\s*([^\r\n(]+)/i',
             $message,
             $matches
@@ -126,13 +138,13 @@ class IdempotencyService
             ->where('endpoint', $endpoint)
             ->first();
 
-        if (!$record) {
+        if (! $record) {
             throw $originalException;
         }
 
         // A mesma chave não pode representar dados diferentes.
-        if (!hash_equals($record->payload_hash, $payloadHash)) {
-            throw new IdempotencyKeyConflictException();
+        if (! hash_equals($record->payload_hash, $payloadHash)) {
+            throw new IdempotencyKeyConflictException;
         }
 
         if (
@@ -163,16 +175,16 @@ class IdempotencyService
         );
 
         return hash_hmac(
-    'sha256',
-    $json,
-    (string) config('app.key')
-);
+            'sha256',
+            $json,
+            (string) config('app.key')
+        );
     }
 
     private function normalizePayload(array $payload): array
     {
         // Ordenar as chaves dos objectos associativos.
-        if (!array_is_list($payload)) {
+        if (! array_is_list($payload)) {
             ksort($payload);
         }
 

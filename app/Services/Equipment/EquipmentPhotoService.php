@@ -99,7 +99,6 @@ class EquipmentPhotoService
             throw $exception;
         }
     }
-
     /**
      * Eliminar uma fotografia e o respectivo ficheiro.
      */

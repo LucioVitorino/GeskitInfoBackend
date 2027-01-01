@@ -248,6 +248,53 @@ class IdempotencyServiceTest extends TestCase
         ]);
     }
 
+    public function test_preflight_runs_before_both_first_execution_and_replay(): void
+    {
+        $service = app(IdempotencyService::class);
+        $preflightCalls = 0;
+        $preflight = function () use (&$preflightCalls): void {
+            $preflightCalls++;
+        };
+        $operation = fn () => response()->json(['created' => true], 201);
+
+        $service->execute(
+            'preflight-key',
+            'actor',
+            'POST:/api/v1/test',
+            [],
+            $operation,
+            $preflight
+        );
+        $service->execute(
+            'preflight-key',
+            'actor',
+            'POST:/api/v1/test',
+            [],
+            $operation,
+            $preflight
+        );
+
+        $this->assertSame(2, $preflightCalls);
+    }
+
+    public function test_unsuccessful_response_is_not_saved_as_an_idempotent_result(): void
+    {
+        $service = app(IdempotencyService::class);
+
+        $response = $service->execute(
+            'transient-conflict',
+            'actor',
+            'POST:/api/v1/test',
+            [],
+            fn () => response()->json(['error' => 'conflict'], 409)
+        );
+
+        $this->assertSame(409, $response->getStatusCode());
+        $this->assertDatabaseMissing('idempotency_records', [
+            'idempotency_key' => 'transient-conflict',
+        ]);
+    }
+
     private function storeCompletedRecord(
         string $key,
         array $payload

@@ -8,6 +8,8 @@ use App\Models\RequestDraftItem;
 use App\Models\RequestDraftOperation;
 use App\Models\RequestDraftOperationResult;
 use App\Models\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -125,12 +127,36 @@ class RequestDraftOperationService
                 );
             }
 
-            // The operation FK requires a real equipment record. Locking it
-            // prevents deletion or concurrent status changes during receipt.
+            $queuedOperations = $this->lockContiguousOperationsAfter(
+                $draft,
+                $payload['sequence_number']
+            );
+            $equipmentIds = collect([$payload['equipment_id']])
+                ->merge(
+                    collect($queuedOperations)
+                        ->filter(
+                            fn (array $entry) => $entry[1]->status
+                                === RequestDraftOperationResult::STATUS_PENDING
+                        )
+                        ->map(
+                            fn (array $entry) => (int) $entry[0]->equipment_id
+                        )
+                )
+                ->unique()
+                ->sort()
+                ->values();
             $equipment = Equipment::query()
-                ->whereKey($payload['equipment_id'])
+                ->whereIn('id', $equipmentIds)
+                ->orderBy('id')
                 ->lockForUpdate()
-                ->firstOrFail();
+                ->get()
+                ->keyBy('id');
+            $incomingEquipment = $equipment->get($payload['equipment_id']);
+
+            if (! $incomingEquipment) {
+                throw (new ModelNotFoundException())
+                    ->setModel(Equipment::class, [$payload['equipment_id']]);
+            }
 
             $operation = $draft->operations()->create([
                 'technician_user_id' => $technician->getKey(),
@@ -144,7 +170,7 @@ class RequestDraftOperationService
 
             $initiallyRejected = $payload['operation_type']
                 === RequestDraftOperation::TYPE_ADD
-                && $equipment->status !== 'DISPONIVEL';
+                && $incomingEquipment->status !== 'DISPONIVEL';
             $initialStatus = $initiallyRejected
                 ? RequestDraftOperationResult::STATUS_REJECTED
                 : RequestDraftOperationResult::STATUS_PENDING;
@@ -164,8 +190,14 @@ class RequestDraftOperationService
                 'processed_at' => $now,
             ]);
 
+            $queue = (int) $payload['sequence_number']
+                === (int) $draft->last_processed_operation_sequence + 1
+                ? array_merge([[$operation, $result]], $queuedOperations)
+                : [];
             $processedResults = $this->processContiguousOperations(
                 $draft,
+                $queue,
+                $equipment,
                 $now
             );
 
@@ -211,16 +243,77 @@ class RequestDraftOperationService
         ];
     }
 
-    /** @return list<RequestDraftOperationResult> */
-    private function processContiguousOperations(
-        RequestDraft $draft,
-        $processedAt
+    /**
+     * Read a page of persisted operation results for an owned draft.
+     * afterSequence is a page cursor, independent of the processed cursor.
+     *
+     * @return array{
+     *   last_processed_operation_sequence: int,
+     *   operations: Collection<int, RequestDraftOperation>
+     * }
+     */
+    public function listOperations(
+        User $actor,
+        int $sessionId,
+        int $draftId,
+        int $afterSequence,
+        int $limit
     ): array {
-        $cursor = (int) $draft->last_processed_operation_sequence;
+        return DB::transaction(function () use (
+            $actor,
+            $sessionId,
+            $draftId,
+            $afterSequence,
+            $limit
+        ) {
+            [$technician] = $this->access
+                ->lockTechnicianAndSession($actor, $sessionId);
+            $draft = $this->access->lockOwnedDraft($technician, $draftId);
+            $now = now();
+
+            if (
+                $draft->status === RequestDraft::STATUS_COMPOSING
+                && $this->access->isExpired($draft, $now)
+            ) {
+                $this->access->expireDraft($draft, $now);
+            }
+
+            $operations = $draft->operations()
+                ->with('result')
+                ->where('sequence_number', '>', $afterSequence)
+                ->orderBy('sequence_number')
+                ->limit($limit)
+                ->get();
+
+            return [
+                'last_processed_operation_sequence' => (int) $draft
+                    ->last_processed_operation_sequence,
+                'operations' => $operations,
+            ];
+        }, attempts: 3);
+    }
+
+    /**
+     * Lock existing operations/results that become contiguous when the
+     * submitted operation fills the next sequence.
+     *
+     * @return list<array{0: RequestDraftOperation, 1: RequestDraftOperationResult}>
+     */
+    private function lockContiguousOperationsAfter(
+        RequestDraft $draft,
+        int $incomingSequence
+    ): array {
+        if (
+            $incomingSequence
+            !== (int) $draft->last_processed_operation_sequence + 1
+        ) {
+            return [];
+        }
+
         $queue = [];
+        $sequence = $incomingSequence + 1;
 
         while (true) {
-            $sequence = $cursor + 1;
             $operation = RequestDraftOperation::query()
                 ->where('request_draft_id', $draft->getKey())
                 ->where('sequence_number', $sequence)
@@ -240,30 +333,23 @@ class RequestDraftOperationService
             }
 
             $queue[] = [$operation, $result];
-            $cursor = $sequence;
+            $sequence++;
         }
 
-        $equipmentIds = collect($queue)
-            ->filter(
-                fn (array $entry) => $entry[1]->status
-                    === RequestDraftOperationResult::STATUS_PENDING
-            )
-            ->map(fn (array $entry) => (int) $entry[0]->equipment_id)
-            ->unique()
-            ->sort()
-            ->values();
+        return $queue;
+    }
 
-        // Lock all affected equipment in ascending ID order to keep a stable
-        // lock order when one receipt closes several sequence gaps.
-        $equipment = $equipmentIds->isEmpty()
-            ? collect()
-            : Equipment::query()
-                ->whereIn('id', $equipmentIds)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('id');
-
+    /**
+     * @param list<array{0: RequestDraftOperation, 1: RequestDraftOperationResult}> $queue
+     * @param Collection<int, Equipment> $equipment
+     * @return list<RequestDraftOperationResult>
+     */
+    private function processContiguousOperations(
+        RequestDraft $draft,
+        array $queue,
+        Collection $equipment,
+        $processedAt
+    ): array {
         $processedResults = [];
 
         foreach ($queue as [$operation, $result]) {
@@ -275,6 +361,7 @@ class RequestDraftOperationService
                     $equipment->get($operation->equipment_id),
                     $processedAt
                 );
+                $result->setRelation('operation', $operation);
                 $processedResults[] = $result;
             }
 
