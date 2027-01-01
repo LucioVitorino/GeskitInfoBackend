@@ -1,0 +1,21 @@
+$kind: http-request
+url: http://127.0.0.1:8000/api/v1/test
+method: GET
+headers:
+  Accept: application/json
+  Content-Type: application/json
+  Idempotency-Key: registo-teste-002
+body:
+  type: json
+  content: "{\r
+
+    \    \"full_name\": \"Lucio\",\r
+
+    \    \"email\": \"utilizador.teste@isptec.co.ao\",\r
+
+    \    \"department_id\": 1,\r
+
+    \    \"password\": \"TesteSeguro123\"\r
+
+    }"
+order: 3000

@@ -47,4 +47,22 @@ class UserSession extends Model
     {
         return $this->hasMany(PersonalAccessToken::class, 'user_session_id');
     }
+
+    public function requestDrafts(): HasMany
+    {
+        return $this->hasMany(RequestDraft::class, 'user_session_id');
+    }
+
+    public function createdRequests(): HasMany
+    {
+        return $this->hasMany(EquipmentRequest::class, 'created_by_session_id');
+    }
+
+    public function submittedDraftOperations(): HasMany
+    {
+        return $this->hasMany(
+            RequestDraftOperation::class,
+            'submitted_by_session_id'
+        );
+    }
 }

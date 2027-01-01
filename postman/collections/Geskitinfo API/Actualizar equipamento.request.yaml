@@ -1,0 +1,24 @@
+$kind: http-request
+url: http://127.0.0.1:8000/api/v1/equipments/{equipment_id}
+method: PATCH
+headers:
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: json
+  content: "{\r
+
+    \    \"name\": \"Computador Dell OptiPlex Actualizado\",\r
+
+    \    \"brand\": \"Dell\",\r
+
+    \    \"model\": \"OptiPlex 7090\",\r
+
+    \    \"description\": \"Computador actualizado para utilização no DTI.\"\r
+
+    }"
+auth:
+  type: bearer
+  credentials:
+    token: "{{auth_secret_08ct}}"
+order: 15000

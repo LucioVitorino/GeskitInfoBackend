@@ -1,4 +1,3 @@
-
 <?php
 
 use Illuminate\Database\Migrations\Migration;
@@ -8,26 +7,32 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Criar a tabela de categorias de equipamentos.
+     * Criar a tabela de equipamentos.
      */
     public function up(): void
     {
-        Schema::create('equipment_categories', function (Blueprint $table) {
+        Schema::create('equipments', function (Blueprint $table) {
             $table->id();
-
-            $table->string('name', 100)->unique();
-
+            $table->string('code', 50)->unique();
+            $table->string('name', 150);
+            $table->foreignId('category_id')
+                ->constrained('equipment_categories')
+                ->restrictOnDelete();
+            $table->string('brand', 100)->nullable();
+            $table->string('model', 100)->nullable();
             $table->text('description')->nullable();
-
+            $table->string('status', 30)->default('DISPONIVEL');
             $table->timestamps();
+            $table->index('status');
+            $table->index(['category_id', 'status']);
         });
     }
 
     /**
-     * Remover a tabela de categorias.
+     * Remover a tabela de equipamentos.
      */
     public function down(): void
     {
-        Schema::dropIfExists('equipment_categories');
+        Schema::dropIfExists('equipments');
     }
 };

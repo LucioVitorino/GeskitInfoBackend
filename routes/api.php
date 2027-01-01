@@ -84,6 +84,11 @@ Route::middleware(['auth:sanctum', 'session.valid'])->group(function () {
         'update'
     ]);
 
+    Route::patch('/equipments/{equipment_id}/status', [
+        EquipmentController::class,
+        'updateStatus'
+    ]);
+
     // Fotografias dos equipamentos.
     Route::get('/equipments/{equipment_id}/photos', [
         EquipmentPhotoController::class,

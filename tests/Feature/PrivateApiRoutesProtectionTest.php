@@ -152,6 +152,86 @@ class PrivateApiRoutesProtectionTest extends TestCase
         $this->withToken($accessToken)->postJson('/api/v1/auth/logout')->assertOk();
     }
 
+    public function test_equipment_status_endpoint_accepts_each_defined_status(): void
+    {
+        $accessToken = $this->login()->json('data.access_token');
+        $equipment = $this->createEquipment();
+
+        foreach (Equipment::STATUSES as $status) {
+            $this->withToken($accessToken)
+                ->patchJson('/api/v1/equipments/'.$equipment->id.'/status', [
+                    'status' => $status,
+                ])
+                ->assertOk()
+                ->assertJsonPath('data.status', $status);
+        }
+    }
+
+    public function test_invalid_equipment_status_and_status_filter_are_rejected(): void
+    {
+        $accessToken = $this->login()->json('data.access_token');
+        $equipment = $this->createEquipment();
+
+        $this->withToken($accessToken)
+            ->patchJson('/api/v1/equipments/'.$equipment->id.'/status', [
+                'status' => 'DESCONHECIDO',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.code', 'VALIDATION_ERROR');
+
+        $this->withToken($accessToken)
+            ->getJson('/api/v1/equipments?status=DESCONHECIDO')
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.code', 'VALIDATION_ERROR');
+    }
+
+    public function test_general_update_cannot_change_status_and_repeating_current_status_does_not_save(): void
+    {
+        $accessToken = $this->login()->json('data.access_token');
+        $equipment = $this->createEquipment();
+
+        $this->withToken($accessToken)
+            ->patchJson('/api/v1/equipments/'.$equipment->id, [
+                'name' => 'Nome actualizado',
+                'status' => 'INACTIVO',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Nome actualizado')
+            ->assertJsonPath('data.status', 'DISPONIVEL');
+
+        $this->withToken($accessToken)
+            ->patchJson('/api/v1/equipments/'.$equipment->id.'/status', [
+                'status' => 'EM_MANUTENCAO',
+            ])
+            ->assertOk();
+
+        $updatedAt = $equipment->fresh()->updated_at->format('Y-m-d H:i:s.u');
+
+        $this->withToken($accessToken)
+            ->patchJson('/api/v1/equipments/'.$equipment->id.'/status', [
+                'status' => 'EM_MANUTENCAO',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'EM_MANUTENCAO');
+
+        $this->assertSame(
+            $updatedAt,
+            $equipment->fresh()->updated_at->format('Y-m-d H:i:s.u')
+        );
+    }
+
+    public function test_equipment_status_endpoint_rejects_missing_equipment(): void
+    {
+        $accessToken = $this->login()->json('data.access_token');
+
+        $this->withToken($accessToken)
+            ->patchJson('/api/v1/equipments/999999/status', [
+                'status' => 'DISPONIVEL',
+            ])
+            ->assertNotFound()
+            ->assertJsonPath('errors.code', 'RESOURCE_NOT_FOUND');
+    }
+
     public function test_every_private_route_declares_sanctum_before_session_validation(): void
     {
         foreach ($this->privateRoutes() as [$method, $uri]) {
@@ -232,6 +312,7 @@ class PrivateApiRoutesProtectionTest extends TestCase
             ['GET', '/api/v1/equipments/1'],
             ['POST', '/api/v1/equipments'],
             ['PATCH', '/api/v1/equipments/1'],
+            ['PATCH', '/api/v1/equipments/1/status'],
             ['GET', '/api/v1/equipments/1/photos'],
             ['POST', '/api/v1/equipments/1/photos'],
             ['DELETE', '/api/v1/equipments/1/photos/1'],
@@ -244,6 +325,21 @@ class PrivateApiRoutesProtectionTest extends TestCase
             'email' => $this->actor->email,
             'password' => 'Password123!',
             'device_id' => 'private-routes-device',
+        ]);
+    }
+
+    private function createEquipment(): Equipment
+    {
+        $category = EquipmentCategory::query()->create([
+            'name' => 'Categoria estado '.uniqid(),
+            'description' => 'Fixture para testes de estado.',
+        ]);
+
+        return Equipment::query()->create([
+            'code' => 'EQP-'.strtoupper(substr(uniqid(), -8)),
+            'name' => 'Equipamento para estado',
+            'category_id' => $category->id,
+            'status' => 'DISPONIVEL',
         ]);
     }
 

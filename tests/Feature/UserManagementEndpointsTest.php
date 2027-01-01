@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Department;
 use App\Models\User;
 use App\Models\UserRole;
+use App\Models\UserSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -48,7 +49,8 @@ class UserManagementEndpointsTest extends TestCase
             'login_blocked' => true,
         ]);
 
-        $response = $this->getJson("/api/v1/users/{$user->id}");
+        $response = $this->withSessionToken($user)
+            ->getJson("/api/v1/users/{$user->id}");
 
         $response->assertOk()
             ->assertJsonPath('data.id', $user->id)
@@ -65,7 +67,7 @@ class UserManagementEndpointsTest extends TestCase
             'login_blocked' => true,
         ]);
 
-        $response = $this->actingAs($user)->patchJson(
+        $response = $this->withSessionToken($user)->patchJson(
             "/api/v1/users/{$user->id}",
             ['full_name' => 'Perfil Actualizado']
         );
@@ -84,7 +86,7 @@ class UserManagementEndpointsTest extends TestCase
         ]);
         $target = $this->createUser('alvo@isptec.co.ao');
 
-        $departmentResponse = $this->actingAs($actor)->patchJson(
+        $departmentResponse = $this->withSessionToken($actor)->patchJson(
             "/api/v1/users/{$target->id}",
             ['department_id' => $this->otherDepartmentId]
         );
@@ -92,7 +94,7 @@ class UserManagementEndpointsTest extends TestCase
             ->assertJsonPath('data.department_id', $this->otherDepartmentId);
         $this->assertUserResponseFields($departmentResponse->json('data'));
 
-        $roleResponse = $this->actingAs($actor)->patchJson(
+        $roleResponse = $this->withSessionToken($actor)->patchJson(
             "/api/v1/users/{$target->id}/role",
             ['role' => 'TECNICO']
         );
@@ -100,7 +102,7 @@ class UserManagementEndpointsTest extends TestCase
             ->assertJsonPath('data.role.name', 'TECNICO');
         $this->assertUserResponseFields($roleResponse->json('data'));
 
-        $statusResponse = $this->actingAs($actor)->patchJson(
+        $statusResponse = $this->withSessionToken($actor)->patchJson(
             "/api/v1/users/{$target->id}/status",
             ['status' => 'INACTIVO']
         );
@@ -120,6 +122,31 @@ class UserManagementEndpointsTest extends TestCase
             'login_blocked' => false,
             'status' => 'ACTIVO',
         ], $overrides));
+    }
+
+    private function withSessionToken(User $user): static
+    {
+        $now = now();
+        $session = UserSession::query()->create([
+            'user_id' => $user->id,
+            'device_id' => 'user-management-test-'.$user->id.'-'.uniqid(),
+            'last_activity_at' => $now,
+            'expires_at' => $now->copy()->addMinutes(20),
+            'status' => UserSession::STATUS_ACTIVE,
+        ]);
+
+        $user->setAccessTokenSessionId($session->id);
+        try {
+            $token = $user->createToken(
+                'user-management-test',
+                ['*'],
+                $now->copy()->addMinutes(15)
+            )->plainTextToken;
+        } finally {
+            $user->setAccessTokenSessionId(null);
+        }
+
+        return $this->withToken($token);
     }
 
     private function assertUserResponseFields(array $data): void

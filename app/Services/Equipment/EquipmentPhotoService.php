@@ -8,8 +8,10 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Throwable;
+use Illuminate\Support\Str;
 use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Throwable;
 
 class EquipmentPhotoService
 {
@@ -35,32 +37,64 @@ class EquipmentPhotoService
         Equipment $equipment,
         UploadedFile $photo
     ): EquipmentPhoto {
-        $path = $photo->store(
-            'equipment/' . $equipment->id,
-            self::STORAGE_DISK
-        );
-
-        if ($path === false) {
-            throw new RuntimeException(
-                'Não foi possível armazenar a fotografia.'
-            );
-        }
+        $path = 'equipment/'.$equipment->id.'/'.Str::uuid().'.'
+            .($photo->guessExtension() ?: 'bin');
+        $writeAttempted = false;
 
         try {
             return DB::transaction(function () use (
                 $equipment,
                 $photo,
-                $path
+                $path,
+                &$writeAttempted
             ) {
-                return $equipment->photos()->create([
-                    'path' => $path,
+                $lockedEquipment = Equipment::query()
+                    ->lockForUpdate()
+                    ->findOrFail($equipment->id);
+
+                if (
+                    $lockedEquipment->photos()->count()
+                    >= Equipment::MAX_PHOTOS
+                ) {
+                    throw new ConflictHttpException(
+                        'O equipamento já atingiu o limite de fotografias.'
+                    );
+                }
+
+                $writeAttempted = true;
+                $storedPath = $photo->storeAs(
+                    dirname($path),
+                    basename($path),
+                    self::STORAGE_DISK
+                );
+
+                if ($storedPath === false) {
+                    throw new RuntimeException(
+                        'Não foi possível armazenar a fotografia.'
+                    );
+                }
+
+                return $lockedEquipment->photos()->create([
+                    'path' => $storedPath,
                     'disk' => self::STORAGE_DISK,
                     'mime_type' => $photo->getMimeType(),
                     'size' => $photo->getSize(),
                 ]);
             });
         } catch (Throwable $exception) {
-            Storage::disk(self::STORAGE_DISK)->delete($path);
+            if ($writeAttempted) {
+                try {
+                    $deleted = Storage::disk(self::STORAGE_DISK)->delete($path);
+
+                    if (!$deleted) {
+                        report(new RuntimeException(
+                            'Não foi possível limpar o ficheiro da fotografia após falha no registo.'
+                        ));
+                    }
+                } catch (Throwable $cleanupException) {
+                    report($cleanupException);
+                }
+            }
 
             throw $exception;
         }

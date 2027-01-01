@@ -108,4 +108,34 @@ class User extends Authenticatable
     {
         return $this->hasMany(UserSession::class);
     }
+
+    public function requestDrafts(): HasMany
+    {
+        return $this->hasMany(RequestDraft::class, 'technician_user_id');
+    }
+
+    public function technicianRequests(): HasMany
+    {
+        return $this->hasMany(EquipmentRequest::class, 'technician_user_id');
+    }
+
+    public function requestsAsSolicitante(): HasMany
+    {
+        return $this->hasMany(EquipmentRequest::class, 'solicitante_user_id');
+    }
+
+    public function requestCodeReservations(): HasMany
+    {
+        return $this->hasMany(RequestCodeReservation::class, 'solicitante_user_id');
+    }
+
+    public function requestCodeEvents(): HasMany
+    {
+        return $this->hasMany(RequestCodeEvent::class, 'actor_user_id');
+    }
+
+    public function requestDraftOperations(): HasMany
+    {
+        return $this->hasMany(RequestDraftOperation::class, 'technician_user_id');
+    }
 }

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Department;
 use App\Models\User;
 use App\Models\UserRole;
+use App\Models\UserSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -17,6 +18,8 @@ class UserControllerPaginationTest extends TestCase
     private int $solicitanteRoleId;
 
     private int $tecnicoRoleId;
+
+    private User $actor;
 
     protected function setUp(): void
     {
@@ -36,13 +39,18 @@ class UserControllerPaginationTest extends TestCase
         $this->tecnicoRoleId = (int) UserRole::query()
             ->where('name', 'TECNICO')
             ->value('id');
+
+        $this->actor = $this->createUser([
+            'full_name' => 'Actor de paginação',
+        ]);
     }
 
     public function test_first_page_uses_contract_metadata_and_default_page_size(): void
     {
-        $this->createUsers(17);
+        $this->createUsers(16);
 
-        $response = $this->getJson('/api/v1/users');
+        $response = $this->withSessionToken($this->actor)
+            ->getJson('/api/v1/users');
 
         $response->assertOk()
             ->assertJsonPath('success', true)
@@ -60,14 +68,15 @@ class UserControllerPaginationTest extends TestCase
 
     public function test_page_and_custom_page_size_select_the_requested_page(): void
     {
-        $this->createUsers(5);
+        $this->createUsers(4);
         $orderedIds = User::query()
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->pluck('id')
             ->all();
 
-        $response = $this->getJson('/api/v1/users?page=2&per_page=2');
+        $response = $this->withSessionToken($this->actor)
+            ->getJson('/api/v1/users?page=2&per_page=2');
 
         $response->assertOk()
             ->assertJsonPath('data.current_page', 2)
@@ -84,7 +93,8 @@ class UserControllerPaginationTest extends TestCase
     public function test_page_must_be_an_integer_greater_than_or_equal_to_one(): void
     {
         foreach (['0', '-1', 'not-an-integer', '1.5'] as $page) {
-            $response = $this->getJson('/api/v1/users?page='.urlencode($page));
+            $response = $this->withSessionToken($this->actor)
+                ->getJson('/api/v1/users?page='.urlencode($page));
 
             $response->assertUnprocessable()
                 ->assertJsonPath('success', false)
@@ -126,13 +136,14 @@ class UserControllerPaginationTest extends TestCase
             'status' => 'INACTIVO',
         ]);
 
-        $response = $this->getJson('/api/v1/users?'.http_build_query([
+        $response = $this->withSessionToken($this->actor)
+            ->getJson('/api/v1/users?'.http_build_query([
             'search' => 'Correspondente',
             'department_id' => $department,
             'role' => 'TECNICO',
             'status' => 'ACTIVO',
             'per_page' => 10,
-        ]));
+            ]));
 
         $response->assertOk()
             ->assertJsonPath('data.total_items', 1)
@@ -159,5 +170,30 @@ class UserControllerPaginationTest extends TestCase
             'role_id' => $this->solicitanteRoleId,
             'status' => 'ACTIVO',
         ], $overrides));
+    }
+
+    private function withSessionToken(User $user): static
+    {
+        $now = now();
+        $session = UserSession::query()->create([
+            'user_id' => $user->id,
+            'device_id' => 'pagination-test-'.$user->id.'-'.uniqid(),
+            'last_activity_at' => $now,
+            'expires_at' => $now->copy()->addMinutes(20),
+            'status' => UserSession::STATUS_ACTIVE,
+        ]);
+
+        $user->setAccessTokenSessionId($session->id);
+        try {
+            $token = $user->createToken(
+                'pagination-test',
+                ['*'],
+                $now->copy()->addMinutes(15)
+            )->plainTextToken;
+        } finally {
+            $user->setAccessTokenSessionId(null);
+        }
+
+        return $this->withToken($token);
     }
 }

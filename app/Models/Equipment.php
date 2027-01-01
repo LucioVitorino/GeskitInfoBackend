@@ -8,6 +8,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Equipment extends Model
 {
+    public const MAX_PHOTOS = 5;
+
+    public const STATUSES = [
+        'DISPONIVEL',
+        'EMPRESTADO',
+        'EM_MANUTENCAO',
+        'INDISPONIVEL',
+        'INACTIVO',
+    ];
+
     protected $table = 'equipments';
 
     /**
@@ -34,5 +44,20 @@ class Equipment extends Model
     public function photos(): HasMany
     {
         return $this->hasMany(EquipmentPhoto::class, 'equipment_id');
+    }
+
+    public function requestDraftItems(): HasMany
+    {
+        return $this->hasMany(RequestDraftItem::class, 'equipment_id');
+    }
+
+    public function requestItems(): HasMany
+    {
+        return $this->hasMany(RequestItem::class, 'equipment_id');
+    }
+
+    public function requestDraftOperations(): HasMany
+    {
+        return $this->hasMany(RequestDraftOperation::class, 'equipment_id');
     }
 }

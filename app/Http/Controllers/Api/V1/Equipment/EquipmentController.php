@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Api\V1\Equipment;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Equipment\StoreEquipmentRequest;
 use App\Http\Requests\Equipment\UpdateEquipmentRequest;
+use App\Http\Requests\Equipment\UpdateEquipmentStatusRequest;
 use App\Models\Equipment;
 use App\Services\Equipment\EquipmentManagementService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class EquipmentController extends Controller
 {
@@ -30,7 +32,11 @@ class EquipmentController extends Controller
                 'integer',
                 'exists:equipment_categories,id',
             ],
-            'status' => ['sometimes', 'string', 'max:30'],
+            'status' => [
+                'sometimes',
+                'string',
+                Rule::in(Equipment::STATUSES),
+            ],
             'per_page' => [
                 'sometimes',
                 'integer',
@@ -97,6 +103,26 @@ class EquipmentController extends Controller
         return ApiResponse::success(
             $updatedEquipment,
             'Equipamento actualizado com sucesso.'
+        );
+    }
+
+    /**
+     * Actualizar o estado de um equipamento.
+     */
+    public function updateStatus(
+        UpdateEquipmentStatusRequest $request,
+        int $equipment_id
+    ): JsonResponse {
+        $equipment = Equipment::findOrFail($equipment_id);
+
+        $updatedEquipment = $this->equipmentService->updateEquipmentStatus(
+            $equipment,
+            $request->validated('status')
+        );
+
+        return ApiResponse::success(
+            $updatedEquipment,
+            'Estado do equipamento actualizado com sucesso.'
         );
     }
 }

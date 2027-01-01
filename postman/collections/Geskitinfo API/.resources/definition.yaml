@@ -1,0 +1,8 @@
+$kind: collection
+variables:
+  - key: auth_secret_0i28
+    secret: true
+    disabled: false
+  - key: auth_secret_08ct
+    secret: true
+    disabled: false
